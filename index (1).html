@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lumen · Photo editor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#232426;--panel:#2b2c2f;--line:#3d3e43;--text:#e8e8e6;--mute:#9b9ca1;--acc:#6fb7c9;--accd:#1d3a42}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:14px/1.4 "Instrument Sans",system-ui,-apple-system,Segoe UI,sans-serif;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);padding-top:max(10px,env(safe-area-inset-top))}
+header h1{font-size:17px;font-weight:600;margin:0 auto 0 0;letter-spacing:.2px}
+button,select{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 12px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--mute)}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.primary{background:var(--acc);border-color:var(--acc);color:#10242a;font-weight:600}
+main{flex:1;min-height:0;display:grid;grid-template-columns:1fr 310px}
+#stage{position:relative;min-height:0;display:flex;align-items:center;justify-content:center;padding:18px;background:#1a1b1c}
+#view{max-width:100%;max-height:100%;object-fit:contain;display:none;box-shadow:0 2px 18px rgba(0,0,0,.5)}
+#drop{text-align:center;max-width:340px;padding:34px 24px;border:1.5px dashed var(--line);border-radius:10px}
+#drop.over{border-color:var(--acc);background:var(--accd)}
+#drop h2{font-size:18px;font-weight:600;margin:0 0 6px}
+#drop p{color:var(--mute);margin:0 0 18px}
+#cmp{position:absolute;left:14px;bottom:14px;display:none}
+aside{border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;border:0;border-radius:0;background:none;padding:11px 4px;color:var(--mute)}
+.tabs button[aria-selected=true]{color:var(--text);box-shadow:inset 0 -2px var(--acc)}
+.pane{padding:14px;overflow:auto;flex:1;display:none}
+.pane.on{display:block}
+.row{margin-bottom:14px}
+.row label{display:flex;justify-content:space-between;color:var(--mute);margin-bottom:4px;user-select:none}
+.row label b{font-weight:500;color:var(--text);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc);margin:0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid button[aria-pressed=true]{border-color:var(--acc);background:var(--accd)}
+.sub{color:var(--mute);margin:16px 0 8px}
+.sub:first-child{margin-top:0}
+footer{padding:12px 14px;border-top:1px solid var(--line);display:flex;gap:8px;align-items:center;padding-bottom:max(12px,env(safe-area-inset-bottom))}
+footer .grow{flex:1}
+#q{display:none;width:70px}
+@media(max-width:800px){
+ main{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) 46vh}
+ aside{border-left:0;border-top:1px solid var(--line)}
+ #stage{padding:10px}
+}
+@media(prefers-reduced-motion:no-preference){button{transition:border-color .15s}}
+</style>
+</head>
+<body>
+<header>
+ <h1>Lumen</h1>
+ <button id="undo" disabled>Reset all</button>
+ <button id="open" class="primary">Open photo</button>
+ <input id="file" type="file" accept="image/*" hidden>
+</header>
+<main>
+ <div id="stage">
+  <div id="drop">
+   <h2>Choose a photo to edit</h2>
+   <p>Pick one from your camera roll or computer, or drag it here.</p>
+   <button class="primary" id="open2">Choose a photo</button>
+  </div>
+  <canvas id="view" aria-label="Photo preview"></canvas>
+  <button id="cmp">Hold to see original</button>
+ </div>
+ <aside>
+  <div class="tabs" role="tablist">
+   <button role="tab" aria-selected="true" data-t="adjust">Adjust</button>
+   <button role="tab" aria-selected="false" data-t="filters">Filters</button>
+   <button role="tab" aria-selected="false" data-t="crop">Crop and rotate</button>
+  </div>
+  <div class="pane on" id="p-adjust"></div>
+  <div class="pane" id="p-filters"><div class="grid" id="presets"></div></div>
+  <div class="pane" id="p-crop">
+   <div class="sub">Aspect ratio</div>
+   <div class="grid" id="ratios"></div>
+   <div class="sub">Rotate and flip</div>
+   <div class="grid">
+    <button data-a="rl">Rotate left</button><button data-a="rr">Rotate right</button>
+    <button data-a="fh">Flip horizontal</button><button data-a="fv">Flip vertical</button>
+   </div>
+  </div>
+  <footer>
+   <select id="fmt" aria-label="Format"><option value="image/jpeg">JPEG</option><option value="image/png">PNG</option></select>
+   <input id="q" type="number" min="50" max="100" value="92" aria-label="JPEG quality">
+   <span class="grow"></span>
+   <button id="save" class="primary" disabled>Save photo</button>
+  </footer>
+ </aside>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const DEF={exposure:0,contrast:0,saturation:0,warmth:0,tint:0,fade:0,vignette:0,blur:0};
+const CTRL=[
+ ['exposure','Exposure',-100,100],['contrast','Contrast',-100,100],['saturation','Saturation',-100,100],
+ ['warmth','Warmth',-100,100],['tint','Tint',-100,100],['fade','Fade',0,100],['vignette','Vignette',0,100],['blur','Blur',0,100]
+];
+const PRESETS={
+ Original:{},Vivid:{exposure:5,contrast:15,saturation:35},Warm:{warmth:35,fade:10,contrast:5,saturation:8},
+ Cool:{warmth:-30,contrast:8,saturation:-5},Matte:{fade:35,contrast:-10,saturation:-15},
+ Mono:{saturation:-100,contrast:15},Noir:{saturation:-100,contrast:40,exposure:-10,vignette:45}
+};
+const RATIOS=[['Original',0],['Square',1],['4:5',4/5],['3:2',3/2],['16:9',16/9]];
+let img=null,name='photo',S,raf=0,showOrig=false;
+const fresh=()=>({rot:0,fx:1,fy:1,ratio:0,adj:{...DEF}});
+S=fresh();
+
+// --- UI build
+const sliders={};
+CTRL.forEach(([k,label,min,max])=>{
+ const d=document.createElement('div');d.className='row';
+ d.innerHTML=`<label for="s-${k}">${label}<b id="v-${k}">0</b></label><input id="s-${k}" type="range" min="${min}" max="${max}" value="0">`;
+ $('#p-adjust').append(d);
+ const inp=d.querySelector('input');sliders[k]=inp;
+ inp.addEventListener('input',()=>{S.adj[k]=+inp.value;$('#v-'+k).textContent=inp.value;mark('')});
+ d.querySelector('label').addEventListener('dblclick',()=>{inp.value=0;inp.dispatchEvent(new Event('input'))});
+});
+const pb={};
+Object.keys(PRESETS).forEach(n=>{
+ const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',n==='Original');
+ b.onclick=()=>{S.adj={...DEF,...PRESETS[n]};syncSliders();mark(n)};
+ $('#presets').append(b);pb[n]=b;
+});
+const rb=[];
+RATIOS.forEach(([n,r],i)=>{
+ const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',i===0);
+ b.onclick=()=>{S.ratio=r;rb.forEach(x=>x.setAttribute('aria-pressed',x===b));queue()};
+ $('#ratios').append(b);rb.push(b);
+});
+function syncSliders(){CTRL.forEach(([k])=>{sliders[k].value=S.adj[k];$('#v-'+k).textContent=S.adj[k]})}
+function mark(n){Object.entries(pb).forEach(([k,b])=>b.setAttribute('aria-pressed',k===n));queue()}
+document.querySelectorAll('.tabs button').forEach(t=>t.onclick=()=>{
+ document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',x===t));
+ document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+t.dataset.t));
+});
+document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{
+ const a=b.dataset.a;
+ if(a==='rl')S.rot=(S.rot+3)%4;if(a==='rr')S.rot=(S.rot+1)%4;
+ if(a==='fh')S.fx*=-1;if(a==='fv')S.fy*=-1;queue();
+});
+
+// --- rendering
+const canFilter='filter' in CanvasRenderingContext2D.prototype;
+function render(maxDim){
+ const W=img.naturalWidth,H=img.naturalHeight,sc=Math.min(1,maxDim/Math.max(W,H));
+ const w=Math.round(W*sc),h=Math.round(H*sc),odd=S.rot%2;
+ const rw=odd?h:w,rh=odd?w:h,a=S.adj;
+ const t=document.createElement('canvas');t.width=rw;t.height=rh;
+ const c=t.getContext('2d');
+ if(canFilter&&a.blur)c.filter=`blur(${a.blur*rw/1500}px)`;
+ c.translate(rw/2,rh/2);c.rotate(S.rot*Math.PI/2);c.scale(S.fx,S.fy);c.drawImage(img,-w/2,-h/2,w,h);
+ let cw=rw,ch=rh;
+ if(S.ratio){if(rw/rh>S.ratio)cw=Math.round(rh*S.ratio);else ch=Math.round(rw/S.ratio)}
+ const o=document.createElement('canvas');o.width=cw;o.height=ch;
+ const x=o.getContext('2d');x.drawImage(t,(rw-cw)/2,(rh-ch)/2,cw,ch,0,0,cw,ch);
+ if(showOrig&&maxDim!==Infinity)return o;
+ const id=x.getImageData(0,0,cw,ch),p=id.data;
+ const m=2**(a.exposure/60),cf=1+a.contrast/100,sat=1+a.saturation/100;
+ const wr=a.warmth*.35,tg=a.tint*.25,fd=a.fade/100,vg=a.vignette/100;
+ const need=a.exposure||a.contrast||a.saturation||a.warmth||a.tint||a.fade||a.vignette;
+ if(need){
+  const cx=cw/2,cy=ch/2,md=cx*cx+cy*cy;
+  for(let y=0,i=0;y<ch;y++){
+   for(let xx=0;xx<cw;xx++,i+=4){
+    let r=p[i]*m,g=p[i+1]*m,b=p[i+2]*m;
+    r=(r-128)*cf+128;g=(g-128)*cf+128;b=(b-128)*cf+128;
+    const l=.299*r+.587*g+.114*b;
+    r=l+(r-l)*sat;g=l+(g-l)*sat;b=l+(b-l)*sat;
+    r+=wr+tg*.4;b-=wr-tg*.4;g-=tg;
+    if(fd){r=r*(1-fd*.2)+fd*50;g=g*(1-fd*.2)+fd*50;b=b*(1-fd*.2)+fd*50}
+    if(vg){const dx=xx-cx,dy=y-cy,k=1-vg*.75*((dx*dx+dy*dy)/md)**1.2;r*=k;g*=k;b*=k}
+    p[i]=r;p[i+1]=g;p[i+2]=b;
+   }
+  }
+  x.putImageData(id,0,0);
+ }
+ return o;
+}
+function draw(){
+ raf=0;if(!img)return;
+ const o=render(1600),v=$('#view');
+ v.width=o.width;v.height=o.height;v.getContext('2d').drawImage(o,0,0);
+}
+function queue(){if(!raf)raf=requestAnimationFrame(draw);$('#undo').disabled=false}
+
+// --- loading
+function load(f){
+ if(!f||!f.type.startsWith('image/')){return}
+ const u=URL.createObjectURL(f),i=new Image();
+ i.onload=()=>{
+  img=i;name=f.name.replace(/\.[^.]+$/,'')||'photo';
+  S=fresh();syncSliders();mark('Original');rb.forEach((b,n)=>b.setAttribute('aria-pressed',n===0));
+  $('#drop').style.display='none';$('#view').style.display='block';$('#cmp').style.display='block';
+  $('#save').disabled=false;draw();$('#undo').disabled=true;
+ };
+ i.onerror=()=>{alert("This file couldn't be opened. Try a JPEG or PNG.")};
+ i.src=u;
+}
+const pick=()=>$('#file').click();
+$('#open').onclick=pick;$('#open2').onclick=pick;
+$('#file').onchange=e=>{load(e.target.files[0]);e.target.value=''};
+const st=$('#stage');
+['dragenter','dragover'].forEach(e=>st.addEventListener(e,ev=>{ev.preventDefault();$('#drop').classList.add('over')}));
+['dragleave','drop'].forEach(e=>st.addEventListener(e,ev=>{ev.preventDefault();$('#drop').classList.remove('over')}));
+st.addEventListener('drop',e=>load(e.dataTransfer.files[0]));
+addEventListener('paste',e=>{const f=[...e.clipboardData.files][0];if(f)load(f)});
+
+// --- compare, reset, export
+const cmp=$('#cmp');
+const setCmp=v=>()=>{showOrig=v;draw()};
+cmp.addEventListener('pointerdown',setCmp(true));
+['pointerup','pointerleave','pointercancel'].forEach(e=>cmp.addEventListener(e,setCmp(false)));
+$('#undo').onclick=()=>{S=fresh();syncSliders();mark('Original');rb.forEach((b,n)=>b.setAttribute('aria-pressed',n===0));draw();$('#undo').disabled=true};
+$('#fmt').onchange=e=>{$('#q').style.display=e.target.value==='image/jpeg'?'block':'none'};
+$('#fmt').dispatchEvent(new Event('change'));
+$('#q').style.display='block';
+$('#save').onclick=()=>{
+ const btn=$('#save');btn.disabled=true;btn.textContent='Saving…';
+ setTimeout(()=>{
+  const o=render(Infinity),type=$('#fmt').value,q=Math.min(100,Math.max(50,+$('#q').value||92))/100;
+  o.toBlob(b=>{
+   const a=document.createElement('a');a.href=URL.createObjectURL(b);
+   a.download=`${name}-edited.${type==='image/png'?'png':'jpg'}`;a.click();
+   setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+   btn.disabled=false;btn.textContent='Save photo';
+  },type,q);
+ },30);
+};
+</script>
+</body>
+</html>
